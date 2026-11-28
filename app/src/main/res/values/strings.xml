@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TGG 广告管家</string>
+    <string name="accessibility_label">TGG 广告管家 · 自动跳过</string>
+    <string name="accessibility_desc">开启后，TGG 会在应用窗口变化时读取界面上的控件，识别"跳过 / 关闭"类按钮并自动点击，用于关闭开屏与弹窗广告。所有判断只在本机完成，不联网、不上传任何画面。</string>
+</resources>
