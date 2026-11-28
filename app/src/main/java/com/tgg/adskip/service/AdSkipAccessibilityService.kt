@@ -30,6 +30,11 @@ class AdSkipAccessibilityService : AccessibilityService() {
     private var screenW = 1080
     private var screenH = 2340
 
+    /** 点开过"不感兴趣 / 举报广告"面板的位置，进程内不再点（这次启动有效） */
+    private val blockedSpots = HashMap<String, MutableList<Pair<Int, Int>>>()
+    private var lastClickedPkg: String? = null
+    private var lastClickedSpot: Pair<Int, Int>? = null
+
     companion object {
         /** 打开一个 App 或弹出广告后，按这几个时间点各扫一次，兼顾"按钮延迟出现" */
         private val SCAN_DELAYS = longArrayOf(100, 350, 800, 1500, 2600)
@@ -89,7 +94,27 @@ class AdSkipAccessibilityService : AccessibilityService() {
         LogStore.info("system", "无障碍服务", "服务被中断")
     }
 
-    private fun shouldHandle(pkg: String): Boolean = runCatching { Prefs.isAppEnabled(pkg) }.getOrDefault(false)
+    private fun shouldHandle(pkg: String): Boolean {
+        if (isSystemShell(pkg)) return false
+        return runCatching { Prefs.isAppEnabled(pkg) }.getOrDefault(false)
+    }
+
+    /**
+     * 系统设置、权限弹窗、桌面这类"系统外壳"一律不碰。
+     *
+     * 这是 v0.4.1 修"无障碍授权界面抽风"的关键：无障碍列表里我们那一行文案是
+     * 「TGG 广告管家 · 自动跳过」，含"跳过"，一进设置就被当成广告按钮点了，
+     * 用户根本没法定开关（日志里表现为「设置 · 已跳过」连点三次）。
+     */
+    private fun isSystemShell(pkg: String): Boolean {
+        val p = pkg.lowercase()
+        if (p.contains("settings") || p.contains("systemui") ||
+            p.contains("permissioncontroller") || p.contains("packageinstaller") ||
+            p.contains("securitycenter") || p.contains("launcher")
+        ) return true
+        val label = labelOf(pkg)
+        return label == "设置" || label == "系统设置" || label.contains("设置")
+    }
 
     /**
      * 排一轮扫描。窗口切换一定扫；内容变化事件非常频繁，用 1.2s 守卫合并。
@@ -127,12 +152,25 @@ class AdSkipAccessibilityService : AccessibilityService() {
                 performHit(pkg, hit)
                 return
             }
+
+            // 1.5) 开屏广告只剩数字的"倒计时按钮"（5 / 5s），也算跳过
+            if (now - (lastIconAt[pkg] ?: 0L) >= ICON_COOLDOWN_MS) {
+                val cd = NodeScanner.findCountdown(root, screenW, screenH)
+                if (cd != null) {
+                    performHit(pkg, cd)
+                    return
+                }
+            }
         }
 
         // 2) 整段时间都可用：广告页判定 + 纯图形关闭按钮（信息流广告卡片、插屏广告）
         //    这条路径自带"这一屏必须是广告"的硬门槛，所以窗口外跑也不会乱点
         if (now - (lastIconAt[pkg] ?: 0L) >= ICON_COOLDOWN_MS) {
-            val icon = NodeScanner.findIconClose(root, screenW, screenH)
+            val icon = NodeScanner.findIconClose(
+                root, screenW, screenH,
+                hotSpots = Prefs.hotPositions(pkg),
+                blocked = blockedSpots[pkg] ?: emptyList()
+            )
             if (icon != null) {
                 performIconHit(pkg, icon)
                 return
@@ -158,6 +196,7 @@ class AdSkipAccessibilityService : AccessibilityService() {
             lastIconAt[pkg] = t
             handler.removeCallbacksAndMessages(pkg.intern())
             Prefs.bumpClickCount()
+            rememberPosition(pkg, hit.bounds)
             LogStore.action(
                 pkg, label, "图形关闭", "已关闭(图形按钮)",
                 "$mode「${hit.reason}」@(${hit.bounds.left},${hit.bounds.top}) score=${hit.score}"
@@ -166,6 +205,20 @@ class AdSkipAccessibilityService : AccessibilityService() {
         } else {
             LogStore.warn(pkg, label, "找到疑似图形关闭按钮但点不动 @(${hit.bounds.left},${hit.bounds.top})")
         }
+    }
+
+    /**
+     * 记下这次成功点击的位置（0..1000 归一化），下次同 App 同位置的候选会加分。
+     * 只做加权，不凭记忆盲点。
+     */
+    private fun rememberPosition(pkg: String, bounds: Rect) {
+        if (screenW <= 0 || screenH <= 0) return
+        if (bounds.width() <= 0 || bounds.height() <= 0) return
+        val rx = (bounds.centerX() * 1000 / screenW).coerceIn(0, 1000)
+        val ry = (bounds.centerY() * 1000 / screenH).coerceIn(0, 1000)
+        lastClickedPkg = pkg
+        lastClickedSpot = rx to ry
+        runCatching { Prefs.rememberClick(pkg, rx, ry) }
     }
 
     private fun labelOf(pkg: String): String = labelCache.getOrPut(pkg) {
@@ -212,6 +265,7 @@ class AdSkipAccessibilityService : AccessibilityService() {
             lastActionAt[pkg] = System.currentTimeMillis()
             handler.removeCallbacksAndMessages(pkg.intern())
             Prefs.bumpClickCount()
+            rememberPosition(pkg, hit.bounds)
             LogStore.action(
                 pkg, label, hit.keyword, "已跳过",
                 "$mode「${hit.label}」@(${hit.bounds.left},${hit.bounds.top})"
@@ -228,11 +282,30 @@ class AdSkipAccessibilityService : AccessibilityService() {
      */
     private fun verifyNoRedirect(pkg: String, label: String) {
         handler.postDelayed({
-            val current = rootInActiveWindow?.packageName?.toString() ?: return@postDelayed
-            if (current == pkg || current == packageName) return@postDelayed
-            if (current.contains("launcher", true) || current.contains("systemui", true)) return@postDelayed
-            val targetLabel = runCatching { InstalledApps.labelOf(this, current) }.getOrDefault(current)
-            LogStore.warn(pkg, label, "点击后前台变成了「$targetLabel」，疑似误触广告跳转")
+            val current = rootInActiveWindow?.packageName?.toString()
+            val redirected = current != null && current != pkg && current != packageName &&
+                !current.contains("launcher", true) && !current.contains("systemui", true)
+            if (redirected && current != null) {
+                val targetLabel = runCatching { InstalledApps.labelOf(this, current) }.getOrDefault(current)
+                LogStore.warn(pkg, label, "点击后前台变成了「$targetLabel」，疑似误触广告跳转")
+                return@postDelayed
+            }
+
+            // 同一 App 内弹出了平台的"广告反馈面板"：说明这个位置是菜单入口，不是关闭按钮。
+            // 记下来，本次启动内不再点它，否则会一直弹。
+            if (NodeScanner.looksLikeFeedbackPanel(rootInActiveWindow)) {
+                val spot = lastClickedSpot
+                if (spot != null && lastClickedPkg == pkg) {
+                    val list = blockedSpots.getOrPut(pkg) { mutableListOf() }
+                    list.add(spot)
+                    if (list.size > 12) list.removeAt(0)
+                    LogStore.warn(
+                        pkg, label,
+                        "点开的是「不感兴趣 / 举报广告」面板而不是关闭，这个位置先不再点" +
+                            "（相对位置 ${spot.first},${spot.second}‰）"
+                    )
+                }
+            }
         }, 1500)
     }
 
@@ -264,6 +337,7 @@ class AdSkipAccessibilityService : AccessibilityService() {
             handler.removeCallbacksAndMessages(pkg.intern())
             Prefs.bumpClickCount()
             Prefs.bumpVisionHit()
+            rememberPosition(pkg, target)
             LogStore.action(pkg, label, keyword, "视觉跳过", "$mode「$text」@(${target.left},${target.top})")
             verifyNoRedirect(pkg, label)
         } else {

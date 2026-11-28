@@ -213,4 +213,57 @@ object Prefs {
     fun resetDnsRules() {
         dnsCustomRules = emptyList()
     }
+
+    // ---------- v0.4 成功位置记忆 ----------
+    /**
+     * 同一个 App 里反复点成功的位置，下次给同位置的候选加权。
+     * 注意：只做"加分"，不凭记忆盲点 —— 位置仍需通过广告证据门槛。
+     * 格式：pkg|rx|ry|count，rx/ry 为 0..1000 归一化中心坐标。
+     */
+    var clickMemoryRaw: List<String>
+        get() {
+            val raw = p().getString("click_memory", null) ?: return emptyList()
+            return raw.split(SEP).filter { it.isNotBlank() }
+        }
+        set(v) = p().edit().putString("click_memory", v.takeLast(MEMORY_MAX).joinToString(SEP)).apply()
+
+    /** 记录一次成功点击；同包同位置（±40/1000）累加次数 */
+    fun rememberClick(pkg: String, rx: Int, ry: Int) {
+        if (pkg.isBlank()) return
+        val cur = clickMemoryRaw.toMutableList()
+        val hit = cur.indexOfFirst { line ->
+            val parts = line.split('|')
+            if (parts.size < 4 || parts[0] != pkg) return@indexOfFirst false
+            val x = parts[1].toIntOrNull() ?: return@indexOfFirst false
+            val y = parts[2].toIntOrNull() ?: return@indexOfFirst false
+            kotlin.math.abs(x - rx) <= 40 && kotlin.math.abs(y - ry) <= 40
+        }
+        if (hit >= 0) {
+            val parts = cur[hit].split('|')
+            val c = (parts[3].toIntOrNull() ?: 1) + 1
+            cur[hit] = "$pkg|$rx|$ry|$c"
+        } else {
+            cur.add("$pkg|$rx|$ry|1")
+        }
+        clickMemoryRaw = cur
+    }
+
+    /** 该包已"点熟"的位置（count>=2），返回 (rx, ry) */
+    fun hotPositions(pkg: String): List<Pair<Int, Int>> {
+        if (pkg.isBlank()) return emptyList()
+        return clickMemoryRaw.mapNotNull { line ->
+            val parts = line.split('|')
+            if (parts.size < 4 || parts[0] != pkg) return@mapNotNull null
+            val c = parts[3].toIntOrNull() ?: 0
+            val x = parts[1].toIntOrNull() ?: return@mapNotNull null
+            val y = parts[2].toIntOrNull() ?: return@mapNotNull null
+            if (c >= 2) x to y else null
+        }
+    }
+
+    fun clearClickMemory() {
+        p().edit().remove("click_memory").apply()
+    }
+
+    private const val MEMORY_MAX = 40
 }

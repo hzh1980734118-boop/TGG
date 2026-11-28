@@ -9,3 +9,7 @@
 .cxx
 local.properties
 /app/build/
+
+# APK 不进主分支，统一放到 GitHub Releases
+*.apk
+*.zip

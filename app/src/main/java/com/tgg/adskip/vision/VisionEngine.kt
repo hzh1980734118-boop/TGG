@@ -41,6 +41,15 @@ object VisionEngine {
         val h = bitmap.height
         val hits = ArrayList<Candidate>(16)
 
+        // 先把整帧文本扫一遍统计"这是不是广告"：OCR 层和控件层用同一套门槛，
+        // 否则识别到评论区的"X"就会把评论区关掉
+        var adScore = 0
+        for (block in result.textBlocks) {
+            for (line in block.lines) {
+                adScore += NodeScanner.evidenceScoreOfText(line.text)
+            }
+        }
+
         for (block in result.textBlocks) {
             for (line in block.lines) {
                 val text = NodeScanner.normalize(line.text)
@@ -52,6 +61,7 @@ object VisionEngine {
                 if (regionFilter && !NodeScanner.inAllowedRegion(box, w, h)) continue
 
                 val kw = keywords.firstOrNull { NodeScanner.matchKeyword(text, it) } ?: continue
+                if (NodeScanner.needsAdEvidence(kw) && adScore < 2) continue
 
                 hits.add(Candidate(line.text.trim(), Rect(box), kw, NodeScanner.scoreOf(text)))
             }

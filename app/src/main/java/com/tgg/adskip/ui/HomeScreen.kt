@@ -128,7 +128,7 @@ fun HomeScreen(onNavigate: (Screen) -> Unit) {
             Spacer(Modifier.width(12.dp))
             Column {
                 Text("TGG 广告管家", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                Text("v0.3 demo · 三层全部本机处理", style = MaterialTheme.typography.bodySmall, color = TextDim)
+                Text("v0.4 demo · 三层全部本机处理", style = MaterialTheme.typography.bodySmall, color = TextDim)
             }
         }
 
@@ -313,6 +313,12 @@ fun HomeScreen(onNavigate: (Screen) -> Unit) {
                 "看命中了什么、有没有点成功",
                 "${logs.size} 条"
             ) { onNavigate(Screen.LOGS) }
+            DimDivider()
+            NavRow(
+                "备份与恢复",
+                "关键词、拦截域名、应用名单导出成 JSON",
+                null
+            ) { onNavigate(Screen.BACKUP) }
         }
 
         Text(

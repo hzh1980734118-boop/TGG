@@ -11,8 +11,8 @@ android {
         applicationId = "com.tgg.adskip"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
-        versionName = "0.3.1-demo"
+        versionCode = 7
+        versionName = "0.4.1-demo"
 
         // 只保留真机需要的 ABI，APK 从 52MB 降到 30MB 左右
         ndk {

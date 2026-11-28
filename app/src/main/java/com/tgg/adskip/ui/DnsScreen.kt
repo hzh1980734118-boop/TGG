@@ -77,6 +77,29 @@ fun DnsScreen(onBack: () -> Unit) {
             TextButton(onClick = { DnsStore.clear() }) { Text("清空记录", color = TextDim) }
         }
 
+        // v0.4：上游 DNS 可换。有些网络对某个公共 DNS 不友好，换一个往往就好了。
+        var upstream by remember(refresh) { mutableStateOf(Prefs.dnsUpstream) }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("上游", style = MaterialTheme.typography.labelMedium, color = TextDim)
+            Spacer(Modifier.width(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(
+                    "223.5.5.5" to "阿里",
+                    "119.29.29.29" to "腾讯",
+                    "8.8.8.8" to "谷歌"
+                ).forEach { (ip, name) ->
+                    SmallChip(name, upstream == ip) {
+                        upstream = ip
+                        Prefs.dnsUpstream = ip
+                        hint = "上游已切换为 $ip，新查询立即生效"
+                    }
+                }
+            }
+        }
+
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically

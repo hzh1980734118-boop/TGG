@@ -8,7 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 
 enum class Screen {
-    HOME, APPS, KEYWORDS, LOGS, DNS
+    HOME, APPS, KEYWORDS, LOGS, DNS, BACKUP
 }
 
 @Composable
@@ -23,5 +23,6 @@ fun AppRoot() {
         Screen.KEYWORDS -> KeywordScreen(onBack = { screen = Screen.HOME })
         Screen.LOGS -> LogScreen(onBack = { screen = Screen.HOME })
         Screen.DNS -> DnsScreen(onBack = { screen = Screen.HOME })
+        Screen.BACKUP -> BackupScreen(onBack = { screen = Screen.HOME })
     }
 }
