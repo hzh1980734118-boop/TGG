@@ -2,7 +2,7 @@
 
 ## 一、安装
 
-1. 从本仓库 [Releases](../../releases) 下载 `tgg-vX.Y.Z-demo.apk`
+1. 从 [Releases](https://github.com/hzh1980734118-boop/TGG/releases) 下载 `tgg-vX.Y.Z-demo.apk`
 2. 手机允许「安装未知来源应用」，然后安装
 3. 覆盖安装会保留原来的配置和日志；卸载会清空
 
