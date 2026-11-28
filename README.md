@@ -7,7 +7,7 @@
 ![platform](https://img.shields.io/badge/platform-Android%208.0%2B-green)
 ![usage](https://img.shields.io/badge/license-个人自用-lightgrey)
 
-**下载**：到本仓库的 [Releases](../../releases) 页面下载最新的 `tgg-vX.Y.Z-demo.apk`。
+**下载**：[`tgg-v0.4.1-demo.apk`](https://github.com/hzh1980734118-boop/TGG/releases/download/v0.4.1/tgg-v0.4.1-demo.apk) · [全部版本](https://github.com/hzh1980734118-boop/TGG/releases)
 源码在 `app/`，APK 不进主分支（二进制不跟源码混）。
 
 ---
@@ -32,7 +32,7 @@
 
 要求：Android 8.0（API 26）以上，`arm64-v8a` 或 `armeabi-v7a`。
 
-1. 到 [Releases](../../releases) 下载最新 APK
+1. 到 [Releases](https://github.com/hzh1980734118-boop/TGG/releases) 下载最新 APK
 2. 手机上允许「安装未知来源应用」后安装
 3. 首次打开按下面「快速开始」授权
 
